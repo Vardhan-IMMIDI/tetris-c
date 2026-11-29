@@ -41,6 +41,7 @@ int* block_boundaries (int block[BLOCK_SIZE][AXES]);
 bool can_place_block (int block[BLOCK_SIZE][AXES]);
 void delete_rows();
 void print_score(int vertial_padding, int horizontal_padding);
+void print_final();
 
 
 int board[HEIGHT][WIDTH];
@@ -176,6 +177,9 @@ int runner(void)
             }
         }
     }
+
+    print_final();
+    nodelay(stdscr, false);
     getch();
     endwin();
     return 0;
@@ -278,6 +282,23 @@ void print_score(int vertical_padding, int horizontal_padding)
     char s[128];
     sprintf(s, "Score: %i", score);
     mvaddstr(vertical_padding - 3, horizontal_padding + 5, s);
+    attroff(COLOR_PAIR(10));
+}
+
+void print_final()
+{
+    for (int i = 0; i < LINES; i++)
+    {
+        for (int j = 0; j < COLS; j ++)
+        {
+            draw_block(i, j, 0);
+        }
+    }
+    attron(COLOR_PAIR(10));
+    char s[128];
+    sprintf(s, "Final Score: %i", score);
+    mvaddstr(LINES / 2, COLS / 2 - 16, s);
+    mvaddstr(LINES / 2 + 1, COLS / 2 - 32, "Press any button to Exit! (Except the Power Button)");
     attroff(COLOR_PAIR(10));
 }
 
