@@ -33,20 +33,22 @@ void remove_block_from_board(int block[BLOCK_SIZE][AXES]);
 int runner(void);
 void draw_block(int y, int x, int color_pair);
 void print_border(void);
-int move_block(int input);
+void move_block(int input);
 void rotate_block();
 void rotate_line();
 void rotate_everything_else();
 int* block_boundaries (int block[BLOCK_SIZE][AXES]);
 bool can_place_block (int block[BLOCK_SIZE][AXES]);
 void delete_rows();
-// 
+void print_score(int vertial_padding, int horizontal_padding);
+
+
 int board[HEIGHT][WIDTH];
 int current_block[BLOCK_SIZE][AXES];
 int current_block_color;
 int current_block_index;
 int current_block_rotation;
-
+int score = 0;
 
 
 const int blocks[7][4][2] = {{{0, 0}, {0, 1}, {1, 0}, {1, 1}},  // Square
@@ -103,23 +105,10 @@ const int rotations[6][4][4][2] = {
                                     }
                                 };
 
-
 const int sizes[7][2] = {{2, 2}, {4, 1}, {2, 3}, {2, 3}, {3, 2}, {3, 2}, {2, 3}};
-
-
-
-void debug_file(char* debug_txt, int num)
-{
-    FILE *file;
-    file = fopen("debug.txt", "a");
-    fprintf(file, debug_txt);
-    fprintf(file, "%i", num);
-    fclose(file);
-}
 
 int main(void)
 {
-    debug_file("THIS IS THE START OF EXECUTION", 0);
     runner();
 }
 
@@ -156,10 +145,22 @@ int runner(void)
         {
             start1 = current;
             printer();
-            if (move_block(key_stroke) == 1)
+            if (key_stroke == 112 || key_stroke == 80)
+            {
+                while(true)
+                {
+                    input = getch();
+                    if (input == 112 || input == 80)
+                    {
+                        break;
+                    }
+                }
+            }
+            else if (key_stroke == 113 || key_stroke == 81)
             {
                 break;
             }
+            move_block(key_stroke);
             key_stroke = ERR;
             if (elapsed2 > 500000)
             {
@@ -174,20 +175,6 @@ int runner(void)
                 }
             }
         }
-        
-
-        // if (elapsed > 500000)
-        // {
-        //     start = current;   
-        //     printer();
-        //     if (!gravity())
-        //     {
-        //         if (!add_new())
-        //         {
-        //             break;
-        //         }
-        //     }
-        // }
     }
     getch();
     endwin();
@@ -233,6 +220,7 @@ void initialize(void)
     init_pair(6, 9, 16);    //  Sky Blue
     init_pair(7, 9, 17);    //  Purple
     init_pair(8, 9, 18);    //  Yellow
+    init_pair(9, 9, 10);
 
     for (int i = 0; i < LINES; i++)
     {
@@ -253,7 +241,7 @@ void printer(void)
 
     int horizontal_padding = (COLS / 2) - (WIDTH);
     int vertical_padding = (LINES / 2) - (HEIGHT / 2);
-    // Print board and corresponding blocks
+    print_score(vertical_padding, horizontal_padding);
     for (int i = 0; i < HEIGHT; i++)
     {
         for (int j = 0 ; j < WIDTH; j++)
@@ -282,6 +270,15 @@ void print_border(void)
         draw_block((LINES + HEIGHT) / 2, (i * 2) + (COLS / 2) -  WIDTH, 1);
         draw_block((LINES + HEIGHT) / 2, (i * 2) + (COLS / 2) -  WIDTH + 1, 1);
     }
+}
+
+void print_score(int vertical_padding, int horizontal_padding)
+{
+    attron(COLOR_PAIR(10));
+    char s[128];
+    sprintf(s, "Score: %i", score);
+    mvaddstr(vertical_padding - 3, horizontal_padding + 5, s);
+    attroff(COLOR_PAIR(10));
 }
 
 bool add_new(void)
@@ -353,7 +350,6 @@ bool gravity(void)
 
 void delete_rows()
 {
-    debug_file("CALLED DELETE ROWS", 0);
     int deleted = 0;
     for (int i = 0; i < HEIGHT; i++)
     {
@@ -378,6 +374,22 @@ void delete_rows()
                 }
             }
         }
+    }
+
+    switch (deleted)
+    {
+    case 1:
+        score += 40;
+        break;
+    case 2:
+        score += 100;
+        break;
+    case 3:
+        score += 300;
+        break;
+    case 4:
+        score += 1200;
+        break;
     }
 }
 
@@ -404,17 +416,17 @@ void draw_block(int x, int y, int color_pair)
     attroff(COLOR_PAIR(color_pair));
 }
 
-int move_block(int input)
+void move_block(int input)
 {
     if (input == KEY_DOWN)
     {
         gravity();
-        return 0;
+        return;
     }
     else if (input == KEY_UP)
     {
         rotate_block();
-        return 0;
+        return;
     }
 
     int to_add;
@@ -426,20 +438,16 @@ int move_block(int input)
     {
         to_add = 1;
     }
-    else if (input == 112 || input == 113 || input == 80 || input ==  81)
-    {
-        return 1;
-    }
     else
     {
-        return 0;
+        return;
     }
 
     for (int i = 0; i < BLOCK_SIZE; i++)
     {
         if (current_block[i][WIDTH_INDEX] + to_add >= WIDTH || current_block[i][WIDTH_INDEX] + to_add < 0)
         {
-            return 0;
+            return;
         }
     }
 
@@ -450,7 +458,7 @@ int move_block(int input)
         if (board[current_block[i][HEIGHT_INDEX]][current_block[i][WIDTH_INDEX] + to_add] != 0)
         {
             add_block_to_board(current_block, current_block_color);
-            return 0;
+            return;
         }  
     }
             
