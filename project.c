@@ -39,8 +39,7 @@ void rotate_line();
 void rotate_everything_else();
 int* block_boundaries (int block[BLOCK_SIZE][AXES]);
 bool can_place_block (int block[BLOCK_SIZE][AXES]);
-void debug(char report, int pos);
-
+void delete_rows();
 // 
 int board[HEIGHT][WIDTH];
 int current_block[BLOCK_SIZE][AXES];
@@ -167,6 +166,7 @@ int runner(void)
                 start2 = current;
                 if (!gravity())
                 {
+                    delete_rows();
                     if (!add_new())
                     {
                         break;
@@ -258,23 +258,11 @@ void printer(void)
     {
         for (int j = 0 ; j < WIDTH; j++)
         {
-            // Print BLOCK if block present
-            if (board[i][j] > 0)
-            {
-                // Print BLOCK if block present
-                draw_block(i + vertical_padding, (j * 2) + horizontal_padding, board[i][j]);
-                draw_block(i + vertical_padding, (j * 2) + horizontal_padding + 1, board[i][j]);
-            }
-            else
-            {
-                // Print EMPTY_BLOCK if block is not present
-                draw_block(i + vertical_padding, (j * 2) + horizontal_padding, 0);
-                draw_block(i + vertical_padding, (j * 2) + horizontal_padding + 1, 0);
-            }
+            draw_block(i + vertical_padding, (j * 2) + horizontal_padding, board[i][j]);
+            draw_block(i + vertical_padding, (j * 2) + horizontal_padding + 1, board[i][j]);
         }
     }
     print_border();
-    debug((char)current_block_index + 48, 0);
     refresh();
 
 }
@@ -363,6 +351,36 @@ bool gravity(void)
     return success;
 }
 
+void delete_rows()
+{
+    debug_file("CALLED DELETE ROWS", 0);
+    int deleted = 0;
+    for (int i = 0; i < HEIGHT; i++)
+    {
+        bool flag = true;
+        for (int j = 0; j < WIDTH; j++)
+        {
+            if (board[i][j] == 0)
+            {
+                flag = false;
+                break;
+            }
+        }
+
+        if (flag == true)
+        {
+            deleted += 1;
+            for (int k = i; k > 0; k--)
+            {
+                for (int l = 0; l < WIDTH; l++)
+                {
+                    board[k][l] = board[k - 1][l];
+                }
+            }
+        }
+    }
+}
+
 void add_block_to_board(int block[BLOCK_SIZE][AXES], int color)
 {
     for (int i = 0; i < BLOCK_SIZE; i++)
@@ -383,9 +401,6 @@ void draw_block(int x, int y, int color_pair)
 {
     attron(COLOR_PAIR(color_pair));
     mvaddch(x, y, ' ');
-    // mvaddch(y, x, ' ');
-    // mvaddch(y + 10, x * 2 + 20, BLOCK);
-    // mvaddch(y + 10, x * 2 + 1 + 20, BLOCK);
     attroff(COLOR_PAIR(color_pair));
 }
 
@@ -541,17 +556,6 @@ void rotate_everything_else()
     {
         rotation_block[i][HEIGHT_INDEX] += boundaries[h_min];
         rotation_block[i][WIDTH_INDEX] += boundaries[w_min];
-
-        // if (rotation_boundaries[h_min] == 1)
-        // {
-        //     rotation_block[i][HEIGHT_INDEX] -= 1;
-        //     debug_file("hmin: ", rotation_boundaries[h_min]);
-        // }
-        // else if (rotation_boundaries[w_min] == 1)
-        // {
-        //     rotation_block[i][WIDTH_INDEX] -= 1;
-        //     debug_file("wmin: ", rotation_boundaries[w_min]);
-        // }
     }
 
     if (can_place_block(rotation_block))
@@ -619,15 +623,4 @@ bool can_place_block (int block[BLOCK_SIZE][AXES])
         }
     }
     return true;
-}
-
-void debug(char report, int pos)
-{
-    attron(COLOR_PAIR(0));
-    mvaddch(pos, 0, report);
-    // mvaddch(y, x, ' ');
-    // mvaddch(y + 10, x * 2 + 20, BLOCK);
-    // mvaddch(y + 10, x * 2 + 1 + 20, BLOCK);
-    attroff(COLOR_PAIR(0));
-    refresh();
 }
