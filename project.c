@@ -36,6 +36,7 @@ void print_border(void);
 int move_block(int input);
 void rotate_block();
 void rotate_line();
+void rotate_everything_else();
 int* block_boundaries (int block[BLOCK_SIZE][AXES]);
 bool can_place_block (int block[BLOCK_SIZE][AXES]);
 void debug(char report, int pos);
@@ -50,12 +51,12 @@ int current_block_rotation;
 
 
 const int blocks[7][4][2] = {{{0, 0}, {0, 1}, {1, 0}, {1, 1}},  // Square
-                            {{0, 0}, {1, 0}, {2, 0}, {3, 0}},  // Line
+                            {{0, 1}, {1, 1}, {2, 1}, {3, 1}},  // Line
                             {{0, 1}, {1, 1}, {2, 0}, {2, 1}},  // J
-                            {{0, 0}, {1, 0}, {2, 0}, {2, 1}},  // L
-                            {{0, 1}, {0, 2}, {1, 0}, {1, 1}},  // S
-                            {{0, 1}, {1, 0}, {1, 1}, {1, 2}},  // T {In reverse}
-                            {{0, 0}, {0, 1}, {1, 1}, {1, 2}}};  // Z
+                            {{0, 0}, {0, 1}, {1, 1}, {2, 1}},  // L
+                            {{0, 0}, {1, 0}, {1, 1}, {2, 1}},  // S
+                            {{0, 1}, {1, 0}, {1, 1}, {2, 1}},  // T {In reverse}
+                            {{0, 1}, {1, 0}, {1, 1}, {2, 0}}};  // Z
 
 
 const int rotations[6][4][4][2] = {
@@ -299,8 +300,8 @@ bool add_new(void)
 {
     srand(time(NULL));
 
-    // int block = rand() % BLOCKS;
-    int block = 1;
+    int block = rand() % BLOCKS;
+    // int block = 1;
     int rotation = rand() % ROTATIONS;
     int position = rand() % (WIDTH - sizes[block][WIDTH_INDEX]);
 
@@ -314,14 +315,17 @@ bool add_new(void)
 
     current_block_color = rand() % COLORS + 2;
     current_block_index = block;
-    // Add rotation random times
-    // current_block_rotation = rotation;
-    current_block_rotation = 0;
+    current_block_rotation = 1;
 
     for (int i = 0; i < BLOCK_SIZE; i++)
     {
         current_block[i][0] = blocks[block][i][0];
         current_block[i][1] = blocks[block][i][1] + position;
+    }
+
+    for (int i = 0; i < rotation; i++)
+    {
+        rotate_block();
     }
 
     add_block_to_board(current_block, current_block_color);
@@ -343,17 +347,20 @@ bool gravity(void)
         block[i][WIDTH_INDEX] = current_block[i][WIDTH_INDEX];
     }
 
+    bool success = false;
+
     if (can_place_block(block))
     {
         for (int i = 0; i < BLOCK_SIZE; i++)
         {
             current_block[i][HEIGHT_INDEX] += 1;
         }
+        success = true;
     }
 
     add_block_to_board(current_block, current_block_color);
 
-    return true;
+    return success;
 }
 
 void add_block_to_board(int block[BLOCK_SIZE][AXES], int color)
@@ -446,11 +453,15 @@ void rotate_block()
     {
         return;
     }
-
-    if (current_block_index == 1)
+    else if (current_block_index == 1)
     {
         rotate_line();
     }
+    else
+    {
+        rotate_everything_else();
+    }
+    
 
     int block[BLOCK_SIZE][AXES];
 
@@ -505,6 +516,57 @@ void rotate_line()
     
     add_block_to_board(current_block, current_block_color);
 }
+
+
+void rotate_everything_else()
+{
+    int rotation_block[BLOCK_SIZE][AXES];
+    int rotation = (current_block_rotation + 1) % 4;
+    
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        rotation_block[i][HEIGHT_INDEX] = rotations[current_block_index - 1][rotation][i][HEIGHT_INDEX];
+        rotation_block[i][WIDTH_INDEX] = rotations[current_block_index - 1][rotation][i][WIDTH_INDEX];
+    }
+    
+    int *boundaries = block_boundaries(current_block);
+    int *rotation_boundaries = block_boundaries(rotation_block);
+    int *current_rotation_boundaries = block_boundaries(rotations[current_block_index - 1][current_block_rotation]);
+
+    boundaries[h_min] -= current_rotation_boundaries[h_min];
+    boundaries[w_min] -= current_rotation_boundaries[w_min];
+    remove_block_from_board(current_block);
+
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        rotation_block[i][HEIGHT_INDEX] += boundaries[h_min];
+        rotation_block[i][WIDTH_INDEX] += boundaries[w_min];
+
+        // if (rotation_boundaries[h_min] == 1)
+        // {
+        //     rotation_block[i][HEIGHT_INDEX] -= 1;
+        //     debug_file("hmin: ", rotation_boundaries[h_min]);
+        // }
+        // else if (rotation_boundaries[w_min] == 1)
+        // {
+        //     rotation_block[i][WIDTH_INDEX] -= 1;
+        //     debug_file("wmin: ", rotation_boundaries[w_min]);
+        // }
+    }
+
+    if (can_place_block(rotation_block))
+    {
+        current_block_rotation = rotation;
+        for (int i = 0; i < BLOCK_SIZE; i++)
+        {
+            current_block[i][HEIGHT_INDEX] = rotation_block[i][HEIGHT_INDEX];
+            current_block[i][WIDTH_INDEX] = rotation_block[i][WIDTH_INDEX];
+        }
+    }
+
+    add_block_to_board(current_block, current_block_color);
+}
+
 int* block_boundaries (int block[BLOCK_SIZE][AXES])
 {
     int *boundaries = (int*)malloc(BLOCK_SIZE * sizeof(int));
