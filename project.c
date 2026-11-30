@@ -574,8 +574,15 @@ void rotate_everything_else()
     }
     
     int *boundaries = block_boundaries(current_block);
-    int *rotation_boundaries = block_boundaries(rotation_block);
-    int *current_rotation_boundaries = block_boundaries(rotations[current_block_index - 1][current_block_rotation]);
+    int current_rotation[BLOCK_SIZE][AXES];
+    
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        current_rotation[i][HEIGHT_INDEX] = rotations[current_block_index - 1][current_block_rotation][i][HEIGHT_INDEX];
+        current_rotation[i][WIDTH_INDEX] = rotations[current_block_index - 1][current_block_rotation][i][WIDTH_INDEX];
+    } 
+    
+    int *current_rotation_boundaries = block_boundaries(current_rotation);
 
     boundaries[h_min] -= current_rotation_boundaries[h_min];
     boundaries[w_min] -= current_rotation_boundaries[w_min];
