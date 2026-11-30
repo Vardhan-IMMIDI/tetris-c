@@ -1,4 +1,4 @@
-# tetris-c
+# Tetris
 ---
 ### Hello World!
 I am Vardhan, This is Tetris. My implementation of the classic block game popularized by nintendo, implemented in C.
@@ -16,6 +16,8 @@ This is for my final project of CS50x.
 I use the Rotation system from GB-Tetris from tetris wiki as the reference for rotation.
 
 This has been implemented and tested in Ubuntu and lacks support to run in windows. (macos has not been considered).
+
+#### Video Demo:  <https://youtu.be/7ZwlLr1Vlvo>
 
 ### Controls
 

@@ -224,7 +224,7 @@ void initialize(void)
     init_pair(6, 9, 16);    //  Sky Blue
     init_pair(7, 9, 17);    //  Purple
     init_pair(8, 9, 18);    //  Yellow
-    init_pair(9, 9, 10);
+    init_pair(9, 10, 9);
 
     for (int i = 0; i < LINES; i++)
     {
@@ -278,11 +278,11 @@ void print_border(void)
 
 void print_score(int vertical_padding, int horizontal_padding)
 {
-    attron(COLOR_PAIR(10));
+    attron(COLOR_PAIR(9));
     char s[128];
     sprintf(s, "Score: %i", score);
     mvaddstr(vertical_padding - 3, horizontal_padding + 5, s);
-    attroff(COLOR_PAIR(10));
+    attroff(COLOR_PAIR(9));
 }
 
 void print_final()
@@ -294,12 +294,12 @@ void print_final()
             draw_block(i, j, 0);
         }
     }
-    attron(COLOR_PAIR(10));
+    attron(COLOR_PAIR(9));
     char s[128];
     sprintf(s, "Final Score: %i", score);
     mvaddstr(LINES / 2, COLS / 2 - 16, s);
     mvaddstr(LINES / 2 + 1, COLS / 2 - 32, "Press any button to Exit! (Except the Power Button)");
-    attroff(COLOR_PAIR(10));
+    attroff(COLOR_PAIR(9));
 }
 
 bool add_new(void)
