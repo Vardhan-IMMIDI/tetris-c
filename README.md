@@ -88,3 +88,5 @@ This game is entirely built and contained in one C file `project.c`. This is by 
 - `block_boundaries` tells the start and end of the block on the board on both axes (height and width)
 
 - `can_place_block` checks if the given block can be placed on the board with no obstructions and problems inside the bounds of the board. 
+
+# This Was CS50!
