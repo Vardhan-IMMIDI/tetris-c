@@ -1,59 +1,208 @@
+#include <stdio.h>
+#include <unistd.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <time.h>
 #include <ncurses.h>
 #include <sys/time.h>
-#include <time.h>
-#include <stdlib.h>
 
-#define ROWS 20
-#define COLOUMS 10
-#define ATTRIBUTES 2
-#define BLOCK ' '
+#define HEIGHT 20
+#define WIDTH 10
+#define HEIGHT_INDEX 0
+#define WIDTH_INDEX 1
+#define BLOCK_SIZE 4
+#define AXES 2
 #define BLOCKS 7
+#define COLORS 7
+#define ROTATIONS 4
+#define BLOCK ' '
+#define EMPTY_BLOCK ".."
 #define F(x) (int)((x) * (3.92))
+#define h_max 0
+#define h_min 1
+#define w_max 2
+#define w_min 3
 
-//  Make add_block
-//  Make delete_rows
-//  Make end_game
 
-
-void printer();
+void initialize(void);
+void printer(void);
+bool add_new(void);
+bool gravity(void);
+void add_block_to_board(int block[BLOCK_SIZE][AXES], int color);
+void remove_block_from_board(int block[BLOCK_SIZE][AXES]);
+int runner(void);
 void draw_block(int y, int x, int color_pair);
-void print_border();
-void gravity();
-int random_num(int x, int y);
-void add_block();
+void print_border(void);
+void move_block(int input);
+void rotate_block();
+void rotate_line();
+void rotate_everything_else();
+int* block_boundaries (int block[BLOCK_SIZE][AXES]);
+bool can_place_block (int block[BLOCK_SIZE][AXES]);
 void delete_rows();
-void block_move();
-void block_rotate();
+void print_score(int vertial_padding, int horizontal_padding);
+void print_final();
 
-int blocks[7][5][2] = {{{0, 0}, {0, 1}, {1, 0}, {1, 1}, {2, 2}},    // Square (2 x 2)
-                       {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {1, 4}},    // Line (1 x 4)
-                       {{0, 1}, {0, 2}, {1, 0}, {1, 1}, {3, 2}},    // S (3 x 2)
-                       {{0, 0}, {0, 1}, {1, 1}, {1, 2}, {3, 2}},    // Z (3 x 2)
-                       {{0, 0}, {1, 0}, {2, 0}, {2, 1}, {2, 3}},    // L (2 x 3)
-                       {{0, 1}, {1, 1}, {2, 0}, {2, 1}, {2, 3}},    // J (2 x 3)
-                       {{0, 1}, {1, 0}, {1, 1}, {1, 2}, {3, 2}}};   // T (3 x 2)
-int arr[ROWS][COLOUMS][ATTRIBUTES];
-int bc = 0;
-int ch;
+
+int board[HEIGHT][WIDTH];
+int current_block[BLOCK_SIZE][AXES];
+int current_block_color;
+int current_block_index;
+int current_block_rotation;
+int score = 0;
+
+
+const int blocks[7][4][2] = {{{0, 0}, {0, 1}, {1, 0}, {1, 1}},  // Square
+                            {{0, 1}, {1, 1}, {2, 1}, {3, 1}},  // Line
+                            {{0, 1}, {1, 1}, {2, 0}, {2, 1}},  // J
+                            {{0, 0}, {0, 1}, {1, 1}, {2, 1}},  // L
+                            {{0, 0}, {1, 0}, {1, 1}, {2, 1}},  // S
+                            {{0, 1}, {1, 0}, {1, 1}, {2, 1}},  // T {In reverse}
+                            {{0, 1}, {1, 0}, {1, 1}, {2, 0}}};  // Z
+
+
+const int rotations[6][4][4][2] = {
+                                    // 0: Line block, 2 rotations
+                                    {
+                                        {{2, 0}, {2, 1}, {2, 2}, {2, 3}},
+                                        {{0, 1}, {1, 1}, {2, 1}, {3, 1}},
+                                        {{2, 0}, {2, 1}, {2, 2}, {2, 3}},   // Duplicated 
+                                        {{0, 1}, {1, 1}, {2, 1}, {3, 1}}    // Due to uncompatible jagged array in c
+                                    },
+                                    // 1: J block, 4 rotations
+                                    {
+                                        {{1, 0}, {1, 1}, {1, 2}, {2, 2}},
+                                        {{0, 1}, {1, 1}, {2, 0}, {2, 1}},
+                                        {{0, 0}, {1, 0}, {1, 1}, {1, 2}},
+                                        {{0, 1}, {0, 2}, {1, 1}, {2, 1}}
+                                    },
+                                    // 2: L block, 4 rotations
+                                    {
+                                        {{1, 0}, {1, 1}, {1, 2}, {2, 0}},
+                                        {{0, 0}, {0, 1}, {1, 1}, {2, 1}},
+                                        {{0, 2}, {1, 0}, {1, 1}, {1, 2}},
+                                        {{0, 1}, {1, 1}, {2, 1}, {2, 2}}
+                                    },
+                                    // 3: S block, 2 rotations
+                                    {
+                                        {{1, 1}, {1, 2}, {2, 0}, {2, 1}},
+                                        {{0, 0}, {1, 0}, {1, 1}, {2, 1}},
+                                        {{1, 1}, {1, 2}, {2, 0}, {2, 1}},   // Duplicated 
+                                        {{0, 0}, {1, 0}, {1, 1}, {2, 1}}    // Due to uncompatible jagged array in c
+                                    },
+                                    // 4: T block, 4 rotations
+                                    {
+                                        {{1, 0}, {1, 1}, {1, 2}, {2, 1}},
+                                        {{0, 1}, {1, 0}, {1, 1}, {2, 1}},
+                                        {{0, 1}, {1, 0}, {1, 1}, {1, 2}},
+                                        {{0, 1}, {1, 1}, {1, 2}, {2, 1}}
+                                    },
+                                    // 5: Z block, 2 rotations
+                                    {
+                                        {{1, 0}, {1, 1}, {2, 1}, {2, 2}},
+                                        {{0, 1}, {1, 0}, {1, 1}, {2, 0}},
+                                        {{1, 0}, {1, 1}, {2, 1}, {2, 2}},   // Duplicated 
+                                        {{0, 1}, {1, 0}, {1, 1}, {2, 0}}    // Due to uncompatible jagged array in c
+                                    }
+                                };
+
+const int sizes[7][2] = {{2, 2}, {4, 1}, {2, 3}, {2, 3}, {3, 2}, {3, 2}, {2, 3}};
 
 int main(void)
 {
-    for (int i = 0; i < ROWS; i++)
+    runner();
+}
+
+
+int runner(void)
+{
+    initialize();
+    add_new();
+    
+    struct timeval begin, start1, start2, current;
+    gettimeofday(&start1, NULL);
+    gettimeofday(&start2, NULL);
+    gettimeofday(&begin, NULL);
+
+    int key_stroke;
+
+    for (;;)
     {
-        for (int j = 0; j < COLOUMS; j++)
+        gettimeofday(&current, NULL);
+
+        unsigned long long current_ms = 1000000 * current.tv_sec + current.tv_usec;
+        unsigned long long start_ms = 1000000 * start1.tv_sec + start1.tv_usec;
+        unsigned long long elapsed1 = current.tv_usec - start1.tv_usec;
+        unsigned long long elapsed2 = current.tv_usec - start2.tv_usec;
+
+        int input = getch();
+
+        if (input != ERR)
         {
-            arr[i][j][0] = 0;
-            arr[i][j][1] = 1;
+            key_stroke = input;
+        }
+
+        if (elapsed1 > 50000)
+        {
+            start1 = current;
+            printer();
+            if (key_stroke == 112 || key_stroke == 80)
+            {
+                while(true)
+                {
+                    input = getch();
+                    if (input == 112 || input == 80)
+                    {
+                        break;
+                    }
+                }
+            }
+            else if (key_stroke == 113 || key_stroke == 81)
+            {
+                break;
+            }
+            move_block(key_stroke);
+            key_stroke = ERR;
+            if (elapsed2 > 500000)
+            {
+                start2 = current;
+                if (!gravity())
+                {
+                    delete_rows();
+                    if (!add_new())
+                    {
+                        break;
+                    }
+                }
+            }
         }
     }
+
+    print_final();
+    nodelay(stdscr, false);
+    getch();
+    endwin();
+    return 0;
+}
+
+void initialize(void)
+{
+    // Initialize board array to 0
+    for (int i = 0; i < HEIGHT; i++)
+    {
+        for (int j = 0;j < WIDTH; j++)
+        {
+            board[i][j] = 0;
+        }
+    }
+
     initscr();
-    cbreak();
+    // cbreak();
     noecho();
-    keypad(stdscr, TRUE);
-    nodelay(stdscr, TRUE);
+    keypad(stdscr, true);
+    nodelay(stdscr, true);
     start_color();
     curs_set(0);
-    srand(time(NULL));
 
     init_color(9, 0, 0, 0); //  Black
     init_color(10, F(255), F(255), F(255)); //   White
@@ -66,473 +215,448 @@ int main(void)
     init_color(17, F(154), 0, F(205)); //  Purple
     init_color(18, F(205), F(205), 0);  //  Yellow
 
-    init_pair(1, 10, 9);    //  Black White
-    init_pair(2, 9, 11);    //  Grey
-    init_pair(3, 9, 12);    //  Red
-    init_pair(4, 9, 13);    //  Green
-    init_pair(5, 9, 14);    //  Blue
-    init_pair(6, 9, 15);    //  Orange
-    init_pair(7, 9, 16);    //  Sky Blue
-    init_pair(8, 9, 17);    //  Purple
-    init_pair(9, 9, 18);    //  Yellow
+    init_pair(0, 9, 9);    //  Black White
+    init_pair(1, 9, 11);    //  Grey
+    init_pair(2, 9, 12);    //  Red
+    init_pair(3, 9, 13);    //  Green
+    init_pair(4, 9, 14);    //  Blue
+    init_pair(5, 9, 15);    //  Orange
+    init_pair(6, 9, 16);    //  Sky Blue
+    init_pair(7, 9, 17);    //  Purple
+    init_pair(8, 9, 18);    //  Yellow
+    init_pair(9, 10, 9);
 
-    bkgd(COLOR_PAIR(1));
+    for (int i = 0; i < LINES; i++)
+    {
+        for (int j = 0; j < COLS; j++)
+        {
+            draw_block(i, j, 0);
+        }
+    }
+
+    return;
+}
+
+
+void printer(void)
+{
+    // Print every frame
+    move(0,0);
+
+    int horizontal_padding = (COLS / 2) - (WIDTH);
+    int vertical_padding = (LINES / 2) - (HEIGHT / 2);
+    print_score(vertical_padding, horizontal_padding);
+    for (int i = 0; i < HEIGHT; i++)
+    {
+        for (int j = 0 ; j < WIDTH; j++)
+        {
+            draw_block(i + vertical_padding, (j * 2) + horizontal_padding, board[i][j]);
+            draw_block(i + vertical_padding, (j * 2) + horizontal_padding + 1, board[i][j]);
+        }
+    }
     print_border();
+    refresh();
 
-    struct timeval begin, start, current;
-    gettimeofday(&start, NULL);
-    gettimeofday(&begin, NULL);
-    int r = 0;
-    for (;;)
-    {
-        int nch = getch();
-
-        if (nch != ERR)
-        {
-            ch = nch;
-        }
-        gettimeofday(&current, NULL);
-
-        long elapsed = current.tv_sec - start.tv_sec;
-        if (elapsed >= 0.5)
-        {
-            gettimeofday(&start, NULL);
-            block_move();
-            block_rotate();
-            if (r % 2 == 0)
-            {
-                gravity();
-            }
-            printer();
-            move(0,0);
-            refresh();
-            r++;
-        }
-    }
-
-    getch();
-    endwin();
 }
 
-void block_rotate()
+void print_border(void)
 {
-    if (ch != '\n')
+    for (int i = 0; i <= HEIGHT; i++)
     {
-        return;
+        draw_block(i + ((LINES - HEIGHT) / 2), ((COLS / 2) - WIDTH) - 1, 1);
+        draw_block(i + ((LINES - HEIGHT) / 2), ((COLS / 2) - WIDTH) - 2, 1);
+        draw_block(i + ((LINES - HEIGHT) / 2), ((COLS / 2) + WIDTH), 1);
+        draw_block(i + ((LINES - HEIGHT) / 2), ((COLS / 2) + WIDTH) + 1, 1);
     }
-
-    int a[4][4][2] = {{{3, 0}, {2, 0}, {1, 0}, {0, 0}},
-                      {{3, 1}, {2, 1}, {1, 1}, {0, 1}},
-                      {{3, 2}, {2, 2}, {1, 2}, {0, 2}},
-                      {{3, 3}, {2, 3}, {1, 3}, {0, 3}}};
-    int indexes[4][2];
-    int index[4][2];
-    int lc = 0;
-
-    for (int i = 0; i < ROWS; i++)
+    
+    for (int i = 0; i <= WIDTH; i++)
     {
-        for (int j = 0; j < COLOUMS; j++)
-        {
-            int a = i;
-            int b = j;
-            if (arr[i][j][0] == bc)
-            {
-                if (lc == 4)
-                {
-                    printf("Code Working Improperly!\n");
-                }
-                indexes[lc][0] = index[lc][0] = a;
-                indexes[lc][1] = index[lc][1] = b;
-                lc++;
-            }
-        }
-    }
-    int i_min = 9999;
-    int i_max = 0;
-    int j_min = 9999;
-    int j_max = 0;
-    for (int i = 0; i < lc; i++)
-    {
-        int x = i;
-        if (i_min > indexes[x][0])
-        {
-            i_min = indexes[x][0];
-        }
-        if (i_max < indexes[x][0])
-        {
-            i_max = indexes[x][0];
-        }
-        if (j_min > indexes[x][1])
-        {
-            j_min = indexes[x][1];
-        }
-        if (j_max < indexes[x][1])
-        {
-            j_max = indexes[x][1];
-        }
-    }
-
-    for (int i = 0; i < lc; i++)
-    {
-        int x = i;
-        indexes[x][0] = indexes[x][0] - i_min;
-        indexes[x][1] = indexes[x][1] - j_min;
-    }
-    for (int i = 0; i < lc; i++)
-    {
-        int x = i;
-        indexes[x][0] = a[indexes[x][0]][indexes[x][1]][0];
-        indexes[x][1] = a[indexes[x][0]][indexes[x][1]][1];
-    }
-    // int i_av = (i_min + i_max) / 2;
-    for (int i = 0; i < lc; i++)
-    {
-        int x = i;
-        indexes[x][0] = indexes[x][0] + i_min;
-        indexes[x][1] = indexes[x][1] + j_min;
-    }
-    bool flag = true;
-    for (int i = 0; i < lc; i++)
-    {
-        int x = i;
-        if (indexes[x][0] > 19 || indexes[x][0] < 0)
-        {
-            flag = false;
-        }
-        if (indexes[x][1] > 9 || indexes[x][1] < 0)
-        {
-            flag = false;
-        }
-    }
-    if (flag)
-    {
-        for (int i = 0; i < lc; i++)
-        {
-            int x = i;
-            if (arr[indexes[x][0]][indexes[x][1]][0] != 0 && arr[indexes[x][0]][indexes[x][1]][0] != bc)
-            {
-                flag = false;
-            }
-        }
-    }
-
-    if(flag)
-    {
-        int c = arr[index[0][0]][index[0][1]][1];
-        for (int i = 0; i < lc; i++)
-        {
-            int x = i;
-            arr[index[x][0]][index[x][1]][0] = 0;
-            arr[index[x][0]][index[x][1]][1] = 1;
-        }
-        for (int i = 0; i < lc; i++)
-        {
-            int x = i;
-            arr[indexes[x][0]][indexes[x][1]][0] = bc;
-            arr[indexes[x][0]][indexes[x][1]][1] = c;
-        }
-    }
-    ch = ERR;
-}
-
-void print_border()
-{
-    for (int i = 0; i <= ROWS; i++)
-    {
-        draw_block(i, 0, 2);
-        draw_block(i, COLOUMS + 1, 2);
-    }
-    for (int i = 0; i <= COLOUMS; i++)
-    {
-        draw_block(20, i, 2);
+        draw_block((LINES + HEIGHT) / 2, (i * 2) + (COLS / 2) -  WIDTH, 1);
+        draw_block((LINES + HEIGHT) / 2, (i * 2) + (COLS / 2) -  WIDTH + 1, 1);
     }
 }
 
-void block_move()
+void print_score(int vertical_padding, int horizontal_padding)
 {
-    int x;
-    if (ch == ERR)
+    attron(COLOR_PAIR(9));
+    char s[128];
+    sprintf(s, "Score: %i", score);
+    mvaddstr(vertical_padding - 3, horizontal_padding + 5, s);
+    attroff(COLOR_PAIR(9));
+}
+
+void print_final()
+{
+    for (int i = 0; i < LINES; i++)
     {
-        return;
-    }
-    if (ch == KEY_RIGHT)
-    {
-        x = 1;
-    }
-    else if (ch == KEY_LEFT)
-    {
-        x = -1;
-    }
-    else
-    {
-        return;
-    }
-    int indexes[4][2];
-    int l = 0;
-    bool flag = true;
-    for (int i = 0; i < ROWS; i++)
-    {
-        for(int j = 0; j < COLOUMS; j++)
+        for (int j = 0; j < COLS; j ++)
         {
-            int a = i;
-            int b = j;
-            if (arr[i][j][0] == bc)
-            {
-                if (l > 3)
-                {
-                    printf("Warning! Code Working Improperly\n");
-                }
-                indexes[l][0] = a;
-                indexes[l][1] = b;
-                l++;
-            }
+            draw_block(i, j, 0);
         }
     }
-    for (int i = 0; i < l; i++)
+    attron(COLOR_PAIR(9));
+    char s[128];
+    sprintf(s, "Final Score: %i", score);
+    mvaddstr(LINES / 2, COLS / 2 - 16, s);
+    mvaddstr(LINES / 2 + 1, COLS / 2 - 32, "Press any button to Exit! (Except the Power Button)");
+    attroff(COLOR_PAIR(9));
+}
+
+bool add_new(void)
+{
+    srand(time(NULL));
+
+    int block = rand() % BLOCKS;
+    // int block = 1;
+    int rotation = rand() % ROTATIONS;
+    int position = rand() % (WIDTH - sizes[block][WIDTH_INDEX]);
+
+    for (int i = 0; i < BLOCK_SIZE; i++)
     {
-        int n = i;
-        if (indexes[n][1] + x > 9 || indexes[n][1] + x < 0)
+        if (board[blocks[block][i][0]][blocks[block][i][1] + position] != 0)
         {
-            flag = false;
-            break;
+            return false;
         }
     }
-    if (flag)
+
+    current_block_color = rand() % COLORS + 2;
+    current_block_index = block;
+    current_block_rotation = 1;
+
+    for (int i = 0; i < BLOCK_SIZE; i++)
     {
-        for (int i = 0; i < l; i++)
-        {
-            int n = i;
-            if (arr[indexes[n][0]][indexes[n][1] + x][0] != 0 && arr[indexes[n][0]][indexes[n][1] + x][0] != bc)
-            {
-                flag = false;
-            }
-        }
+        current_block[i][0] = blocks[block][i][0];
+        current_block[i][1] = blocks[block][i][1] + position;
     }
-    if (flag)
+
+    for (int i = 0; i < rotation; i++)
     {
-        int c = arr[indexes[0][0]][indexes[0][1]][1];
-        for (int i = 0; i < l; i++)
-        {
-            int n = i;
-            arr[indexes[n][0]][indexes[n][1]][0] = 0;
-            arr[indexes[n][0]][indexes[n][1]][1] = 1;
-        }
-        for (int i = 0; i < l; i++)
-        {
-            int n = i;
-            arr[indexes[n][0]][indexes[n][1] + x][0] = bc;
-            arr[indexes[n][0]][indexes[n][1] + x][1] = c;
-        }
+        rotate_block();
     }
-    ch = ERR;
+
+    add_block_to_board(current_block, current_block_color);
+
+    return true;
 }
 
 
-void printer()
-{
-    for (int i = 0; i < ROWS; i++)
-    {
-        for (int j = 0; j < COLOUMS; j++)
-        {
-            draw_block(i, j + 1, arr[i][j][1]);
-        }
-    }
-}
 
-void add_block()
+bool gravity(void)
 {
-    int b = random_num(0,6);
-    int n = COLOUMS - blocks[b][4][0] + 1;
-    int ar[COLOUMS];
-    int l = 0;
-    for (int i = 0; i < n; i++)
-    {
-        int x = i;
-        bool flag = true;
-        for (int j = 0; j < 4; j++)
-        {
-            if (arr[blocks[b][j][0]][blocks[b][j][1] + x][0] != 0)
-            {
-                flag = false;
-                break;
-            }
-        }
-        if (flag)
-        {
-            ar[l] = x;
-            l++;
-        }
-    }
-    if (l)
-    {
-        bc++;
-        int pos = random_num(0, l - 1);
-        int c = random_num(3, 9);
-        for (int i = 0; i < 4; i++)
-        {
-            arr[blocks[b][i][0]][blocks[b][i][1] + ar[pos]][0] = bc;
-            arr[blocks[b][i][0]][blocks[b][i][1] + ar[pos]][1] = c;
-        }
-    }
-}
+    remove_block_from_board(current_block);
 
-void gravity()
-{
-    int c[100];
-    int indexes[4][2];
-    int lc = 0, li;
-    for (int i = 0; i < ROWS; i++)
-    {
-        for (int j = 0; j < COLOUMS; j++)
-        {
-            li = 0;
-            int a = i;
-            int b = j;
-            int x = arr[a][b][0];
-            if (x > 0)
-            {
-                bool flag = true;
-                for (int k = 0; k < lc; k++)
-                {
-                    if (c[k] == x)
-                    {
-                        flag = false;
-                        break;
-                    }
-                }
+    int block[BLOCK_SIZE][AXES];
 
-                if (flag)
-                {
-                    for (int m = 0; m < ROWS; m++)
-                    {
-                        for (int n = 0; n < COLOUMS; n++)
-                        {
-                            int p = m;
-                            int q = n;
-                            if (arr[p][q][0] == x)
-                            {
-                                indexes[li][0] = p;
-                                indexes[li][1] = q;
-                                li++;
-                            }
-                        }
-                    }
-                    bool fl = true;
-                    for (int m = 0; m < li; m++)
-                    {
-                        int p = m;
-                        if (indexes[p][0] == 19)
-                        {
-                            fl = false;
-                        }
-                    }
-                    if (fl)
-                    {
-                        for (int m = 0; m < li; m++)
-                        {
-                            int p = m;
-                            if (arr[indexes[p][0] + 1][indexes[p][1]][0] != 0 && arr[indexes[p][0] + 1][indexes[p][1]][0] != x)
-                            {
-                                fl = false;
-                            }
-                        }
-                    }
-                    if (fl)
-                    {
-                        int at = arr[indexes[0][0]][indexes[0][1]][1];
-                        for (int m = 0; m < li; m++)
-                        {
-                            int p = m;
-                            arr[indexes[p][0]][indexes[p][1]][0] = 0;
-                            arr[indexes[p][0]][indexes[p][1]][1] = 1;
-                        }
-                        for (int m = 0; m < li; m++)
-                        {
-                            int p = m;
-                            arr[indexes[p][0] + 1][indexes[p][1]][0] = x;
-                            arr[indexes[p][0] + 1][indexes[p][1]][1] = at;
-                        }
-                        c[lc] = x;
-                        lc++;
-                    }
-                }
-            }
-        }
-    }
-    if (lc == 0)
+    for (int i = 0; i < BLOCK_SIZE; i++)
     {
-        delete_rows();
-        add_block();
+        block[i][HEIGHT_INDEX] = current_block[i][HEIGHT_INDEX] + 1;
+        block[i][WIDTH_INDEX] = current_block[i][WIDTH_INDEX];
     }
+
+    bool success = false;
+
+    if (can_place_block(block))
+    {
+        for (int i = 0; i < BLOCK_SIZE; i++)
+        {
+            current_block[i][HEIGHT_INDEX] += 1;
+        }
+        success = true;
+    }
+
+    add_block_to_board(current_block, current_block_color);
+
+    return success;
 }
 
 void delete_rows()
 {
     int deleted = 0;
-    for(int i = 0; i < ROWS; i++)
+    for (int i = 0; i < HEIGHT; i++)
     {
         bool flag = true;
-        for(int j = 0; j < COLOUMS; j++)
+        for (int j = 0; j < WIDTH; j++)
         {
-            if(arr[i][j][0] == 0)
+            if (board[i][j] == 0)
             {
                 flag = false;
+                break;
             }
         }
 
-        if (flag)
+        if (flag == true)
         {
-            for (int j = 0; j < COLOUMS; j++)
+            deleted += 1;
+            for (int k = i; k > 0; k--)
             {
-                arr[i][j][0] = 0;
-                arr[i][j][1] = 0;
-                deleted++;
+                for (int l = 0; l < WIDTH; l++)
+                {
+                    board[k][l] = board[k - 1][l];
+                }
             }
         }
     }
-    if (deleted)
+
+    switch (deleted)
     {
-        for(int i = 0; i < deleted; i++)
-        {
-            gravity();
-        }
+    case 1:
+        score += 40;
+        break;
+    case 2:
+        score += 100;
+        break;
+    case 3:
+        score += 300;
+        break;
+    case 4:
+        score += 1200;
+        break;
     }
 }
 
-void draw_block(int y, int x, int color_pair)
+void add_block_to_board(int block[BLOCK_SIZE][AXES], int color)
+{
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        board[block[i][HEIGHT_INDEX]][block[i][WIDTH_INDEX]] = color;
+    }
+}
+
+void remove_block_from_board(int block[BLOCK_SIZE][AXES])
+{
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        board[block[i][HEIGHT_INDEX]][block[i][WIDTH_INDEX]] = 0;
+    }
+}
+
+void draw_block(int x, int y, int color_pair)
 {
     attron(COLOR_PAIR(color_pair));
-    mvaddch(y + 10, x * 2 + 20, BLOCK);
-    mvaddch(y + 10, x * 2 + 1 + 20, BLOCK);
+    mvaddch(x, y, ' ');
     attroff(COLOR_PAIR(color_pair));
 }
 
-int random_num(int x, int y)
+void move_block(int input)
 {
-    if(x < 0 || y < 0)
+    if (input == KEY_DOWN)
     {
-        exit(1);
+        gravity();
+        return;
     }
-    if (x > y)
+    else if (input == KEY_UP)
     {
-        return rand() % (x - y + 1) + y;
+        rotate_block();
+        return;
+    }
+
+    int to_add;
+    if (input == KEY_LEFT)
+    {
+        to_add = -1;
+    }
+    else if (input == KEY_RIGHT)
+    {
+        to_add = 1;
     }
     else
     {
-        return rand() % (y - x + 1) + x;
+        return;
     }
+
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        if (current_block[i][WIDTH_INDEX] + to_add >= WIDTH || current_block[i][WIDTH_INDEX] + to_add < 0)
+        {
+            return;
+        }
+    }
+
+    remove_block_from_board(current_block);
+    
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        if (board[current_block[i][HEIGHT_INDEX]][current_block[i][WIDTH_INDEX] + to_add] != 0)
+        {
+            add_block_to_board(current_block, current_block_color);
+            return;
+        }  
+    }
+            
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        current_block[i][WIDTH_INDEX] += to_add;
+    }
+
+    add_block_to_board(current_block, current_block_color);
+}
+
+void rotate_block()
+{
+    if (current_block_index == 0)
+    {
+        return;
+    }
+    else if (current_block_index == 1)
+    {
+        rotate_line();
+    }
+    else
+    {
+        rotate_everything_else();
+    }
+    
+
+    int block[BLOCK_SIZE][AXES];
+
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        block[i][0] = current_block[i][0];
+        block[i][1] = current_block[i][1];
+    }
+ 
+    int *boundaries = block_boundaries(current_block);
+}
+
+void rotate_line()
+{
+    int block[BLOCK_SIZE][AXES];
+
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        block[i][0] = current_block[i][0];
+        block[i][1] = current_block[i][1];   
+    }
+
+    int *boundaries = block_boundaries(current_block);
+
+    int rotation_block[BLOCK_SIZE][AXES];
+
+    for (int i = 0; i  < BLOCK_SIZE; i++)
+    {
+        if (boundaries[h_max] - boundaries[h_min] == 3)
+        {
+            rotation_block[i][HEIGHT_INDEX] = rotations[0][0][i][HEIGHT_INDEX] + boundaries[h_min];
+            rotation_block[i][WIDTH_INDEX] = rotations[0][0][i][WIDTH_INDEX] + boundaries[w_min] - 1;
+        }
+        else
+        {
+            rotation_block[i][HEIGHT_INDEX] = rotations[0][1][i][HEIGHT_INDEX] + boundaries[h_min] - 2;
+            rotation_block[i][WIDTH_INDEX] = rotations[0][1][i][WIDTH_INDEX] + boundaries[w_min];
+        }
+    } 
+        
+    remove_block_from_board(current_block);
+
+    if (can_place_block(rotation_block))
+    {
+        for (int j = 0; j < BLOCK_SIZE; j++)
+        {
+            current_block[j][HEIGHT_INDEX] = rotation_block[j][HEIGHT_INDEX];
+            current_block[j][WIDTH_INDEX] = rotation_block[j][WIDTH_INDEX];
+        }
+        current_block_rotation = (current_block_rotation + 1) % 4;
+    }
+    
+    add_block_to_board(current_block, current_block_color);
 }
 
 
-// Make code working without any edgecases or issues
-// Keep Score and print and update score during game
-// Make the Next block / Upcoming Block
-// Make the end screen with game score
-// Make the start screen with game starts contdown from 3
-// Make a custom colourful startup screen
-// Make a way to keep score and high score
-// Set minimum size of terminal required and add borders to screen
-// Make a login and register screen
-// Make it secure and make an windows compatible version
-// look into multi core and multi thread processing
-// Make an effecient version of it by using stacks and queues and by keeping track of each and every element getting deleted and added by storing indexes
+void rotate_everything_else()
+{
+    int rotation_block[BLOCK_SIZE][AXES];
+    int rotation = (current_block_rotation + 1) % 4;
+    
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        rotation_block[i][HEIGHT_INDEX] = rotations[current_block_index - 1][rotation][i][HEIGHT_INDEX];
+        rotation_block[i][WIDTH_INDEX] = rotations[current_block_index - 1][rotation][i][WIDTH_INDEX];
+    }
+    
+    int *boundaries = block_boundaries(current_block);
+    int current_rotation[BLOCK_SIZE][AXES];
+    
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        current_rotation[i][HEIGHT_INDEX] = rotations[current_block_index - 1][current_block_rotation][i][HEIGHT_INDEX];
+        current_rotation[i][WIDTH_INDEX] = rotations[current_block_index - 1][current_block_rotation][i][WIDTH_INDEX];
+    } 
+    
+    int *current_rotation_boundaries = block_boundaries(current_rotation);
+
+    boundaries[h_min] -= current_rotation_boundaries[h_min];
+    boundaries[w_min] -= current_rotation_boundaries[w_min];
+    remove_block_from_board(current_block);
+
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        rotation_block[i][HEIGHT_INDEX] += boundaries[h_min];
+        rotation_block[i][WIDTH_INDEX] += boundaries[w_min];
+    }
+
+    if (can_place_block(rotation_block))
+    {
+        current_block_rotation = rotation;
+        for (int i = 0; i < BLOCK_SIZE; i++)
+        {
+            current_block[i][HEIGHT_INDEX] = rotation_block[i][HEIGHT_INDEX];
+            current_block[i][WIDTH_INDEX] = rotation_block[i][WIDTH_INDEX];
+        }
+    }
+
+    add_block_to_board(current_block, current_block_color);
+}
+
+int* block_boundaries (int block[BLOCK_SIZE][AXES])
+{
+    int *boundaries = (int*)malloc(BLOCK_SIZE * sizeof(int));
+
+    boundaries[h_min] = HEIGHT;
+    boundaries[h_max] = 0;
+    boundaries[w_min] = WIDTH;
+    boundaries[w_max] = 0;
+
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        if (block[i][HEIGHT_INDEX] > boundaries[h_max])
+        {
+            boundaries[h_max] = block[i][HEIGHT_INDEX];
+        }
+
+        if (block[i][HEIGHT_INDEX] < boundaries[h_min])
+        {
+            boundaries[h_min] = block[i][HEIGHT_INDEX];
+        }
+
+        if (block[i][WIDTH_INDEX] > boundaries[w_max])
+        {
+            boundaries[w_max] = block[i][WIDTH_INDEX];
+        }
+
+        if (block[i][WIDTH_INDEX] < boundaries[w_min])
+        {
+            boundaries[w_min] = block[i][WIDTH_INDEX];
+        }
+    }
+    return boundaries;
+}
+
+bool can_place_block (int block[BLOCK_SIZE][AXES])
+{
+    for (int i = 0; i < BLOCK_SIZE; i++)
+    {
+        if (board[block[i][HEIGHT_INDEX]][block[i][WIDTH_INDEX]] != 0)
+        {
+            return false;
+        }
+        else if (block[i][HEIGHT_INDEX] >= HEIGHT || block[i][WIDTH_INDEX] >= WIDTH)
+        {
+            return false;
+        }
+        else if (block[i][HEIGHT_INDEX] < 0 || block[i][WIDTH_INDEX] < 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
